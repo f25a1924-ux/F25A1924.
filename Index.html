@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simplified Integration Calculator</title>
+    <!-- Loading Math.js for robust expression parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: #f5f6f8;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Left Control Panel */
+        #sidebar {
+            width: 360px;
+            background-color: #ffffff;
+            border-right: 1px solid #e0e0e0;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.03);
+        }
+
+        h2 {
+            font-size: 1.25rem;
+            color: #1a1a1a;
+            margin-bottom: 4px;
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            color: #666;
+            margin-bottom: 12px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #4a5568;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 1rem;
+            color: #334155;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input[type="text"]:focus, input[type="number"]:focus {
+            border-color: #3182ce;
+        }
+
+        .row {
+            display: flex;
+            gap: 12px;
+        }
+
+        .row .input-group {
+            flex: 1;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            accent-color: #3182ce;
+        }
+
+        .slider-val {
+            font-size: 0.95rem;
+            font-weight: bold;
+            min-width: 30px;
+            text-align: right;
+        }
+
+        /* Results Display */
+        #results {
+            margin-top: auto;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .result-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .result-label {
+            font-size: 0.9rem;
+            color: #4a5568;
+        }
+
+        .result-value {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #2b6cb0;
+        }
+
+        .error-message {
+            color: #e53e3e;
+            font-size: 0.85rem;
+            margin-top: 4px;
+            display: none;
+        }
+
+        /* Right Graph Canvas Area */
+        #graph-container {
+            flex: 1;
+            position: relative;
+            background-color: #fafafa;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #coords-overlay {
+            position: absolute;
+            bottom: 12px;
+            right: 12px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.8rem;
+            pointer-events: none;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div>
+            <h2>Riemann Integrator</h2>
+            <p class="subtitle">A simplified calculus visualizer</p>
+        </div>
+
+        <div class="input-group">
+            <label for="function-input">Function f(x)</label>
+            <input type="text" id="function-input" value="x^2 - 2x + 1">
+            <div id="error-msg" class="error-message">Invalid mathematical expression</div>
+        </div>
+
+        <div class="row">
+            <div class="input-group">
+                <label for="bound-a">Lower Bound (a)</label>
+                <input type="number" id="bound-a" value="0" step="0.5">
+            </div>
+            <div class="input-group">
+                <label for="bound-b">Upper Bound (b)</label>
+                <input type="number" id="bound-b" value="3" step="0.5">
+            </div>
+        </div>
+
+        <div class="input-group">
+            <div class="slider-container">
+                <label for="intervals">Intervals (n)</label>
+                <span id="intervals-val" class="slider-val">30</span>
+            </div>
+            <input type="range" id="intervals" min="4" max="200" value="30">
+        </div>
+
+        <div id="results">
+            <div class="result-item">
+                <span class="result-label">Riemann Sum Area:</span>
+                <span id="riemann-area" class="result-value">0.0000</span>
+            </div>
+            <div class="result-item">
+                <span class="result-label">Exact Area (Est.):</span>
+                <span id="exact-area" class="result-value">0.0000</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="graph-container">
+        <canvas id="graphCanvas"></canvas>
+        <div id="coords-overlay"></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('graphCanvas');
+        const ctx = canvas.getContext('2d');
+        const errorMsg = document.getElementById('error-msg');
+        
+        // Input Elements
+        const exprInput = document.getElementById('function-input');
+        const boundAInput = document.getElementById('bound-a');
+        const boundBInput = document.getElementById('bound-b');
+        const intervalsInput = document.getElementById('intervals');
+        const intervalsVal = document.getElementById('intervals-val');
+        
+        // Output Elements
+        const riemannAreaOut = document.getElementById('riemann-area');
+        const exactAreaOut = document.getElementById('exact-area');
+        const coordsOverlay = document.getElementById('coords-overlay');
+
+        // Viewport / Coordinate Configuration Mapping
+        // Automatically accommodates graphs with decent zoom levels
+        let config = {
+            minX: -2,
+            maxX: 5,
+            minY: -2,
+            maxY: 8
+        };
+
+        let compiledExpr;
+
+        // Compile input expression cleanly using math.js
+        function updateExpression() {
+            try {
+                compiledExpr = math.compile(exprInput.value);
+                errorMsg.style.display = 'none';
+                return true;
+            } catch (e) {
+                errorMsg.style.display = 'block';
+                return false;
+            }
+        }
+
+        function evaluateFunction(x) {
+            if (!compiledExpr) return 0;
+            try {
+                let scope = { x: x };
+                return compiledExpr.evaluate(scope);
+            } catch (e) {
+                return 0;
+            }
+        }
+
+        // Setup clear window sizing handles
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+            draw();
+        }
+
+        // Coordinate transforms: Math space <=> Pixel Space
+        function toPixelX(x) {
+            return ((x - config.minX) / (config.maxX - config.minX)) * canvas.width;
+        }
+
+        function toPixelY(y) {
+            return canvas.height - (((y - config.minY) / (config.maxY - config.minY)) * canvas.height);
+        }
+
+        function toMathX(px) {
+            return config.minX + (px / canvas.width) * (config.maxX - config.minX);
+        }
+
+        function toMathY(py) {
+            return config.minY + ((canvas.height - py) / canvas.height) * (config.maxY - config.minY);
+        }
+
+        // The core rendering engine
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const a = parseFloat(boundAInput.value) || 0;
+            const b = parseFloat(boundBInput.value) || 0;
+            const n = parseInt(intervalsInput.value);
+            intervalsVal.textContent = n;
+
+            // Dynamically adjust Y view domain bounds safely depending on endpoints to avoid rendering off-screen
+            let ya = evaluateFunction(a);
+            let yb = evaluateFunction(b);
+            let maxFoundY = Math.max(ya, yb, 2);
+            let minFoundY = Math.min(ya, yb, -2);
+            
+            config.minX = Math.min(a, b) - 2;
+            config.maxX = Math.max(a, b) + 2;
+            config.maxY = maxFoundY + (maxFoundY * 0.3) + 2;
+            config.minY = minFoundY - Math.abs(minFoundY * 0.3) - 2;
+
+            // 1. Draw Grid Lines
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            
+            // X Grid Lines
+            let xStep = Math.ceil((config.maxX - config.minX) / 10);
+            if(xStep === 0) xStep = 1;
+            let startX = Math.floor(config.minX / xStep) * xStep;
+            for(let x = startX; x <= config.maxX; x += xStep) {
+                ctx.beginPath();
+                ctx.moveTo(toPixelX(x), 0);
+                ctx.lineTo(toPixelX(x), canvas.height);
+                ctx.stroke();
+            }
+
+            // Y Grid Lines
+            let yStep = Math.ceil((config.maxY - config.minY) / 10);
+            if(yStep === 0) yStep = 1;
+            let startY = Math.floor(config.minY / yStep) * yStep;
+            for(let y = startY; y <= config.maxY; y += yStep) {
+                ctx.beginPath();
+                ctx.moveTo(0, toPixelY(y));
+                ctx.lineTo(canvas.width, toPixelY(y));
+                ctx.stroke();
+            }
+
+            // 2. Draw Main Coordinate Axes Axis lines
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2;
+            
+            // X Axis
+            ctx.beginPath();
+            ctx.moveTo(0, toPixelY(0));
+            ctx.lineTo(canvas.width, toPixelY(0));
+            ctx.stroke();
+
+            // Y Axis
+            ctx.beginPath();
+            ctx.moveTo(toPixelX(0), 0);
+            ctx.lineTo(toPixelX(0), canvas.height);
+            ctx.stroke();
+
+            if (!updateExpression()) return;
+
+            // 3. Draw Riemann Sum Rectangles (Midpoint Rule implementation)
+            const dx = (b - a) / n;
+            let riemannSum = 0;
+
+            ctx.fillStyle = 'rgba(49, 130, 206, 0.25)';
+            ctx.strokeStyle = 'rgba(49, 130, 206, 0.6)';
+            ctx.lineWidth = 1;
+
+            for (let i = 0; i < n; i++) {
+                let xLeft = a + i * dx;
+                let xRight = xLeft + dx;
+                let xMid = xLeft + dx / 2;
+                let yMid = evaluateFunction(xMid);
+
+                riemannSum += yMid * dx;
+
+                // Rectangle coordinates in pixel grid spaces
+                let pXLeft = toPixelX(xLeft);
+                let pXRight = toPixelX(xRight);
+                let pYMid = toPixelY(yMid);
+                let pYZero = toPixelY(0);
+
+                ctx.beginPath();
+                ctx.rect(pXLeft, pYMid, pXRight - pXLeft, pYZero - pYMid);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // 4. Draw continuous clean line path for function f(x)
+            ctx.beginPath();
+            ctx.strokeStyle = '#2b6cb0';
+            ctx.lineWidth = 3;
+            
+            let trackingFirst = true;
+            for (let px = 0; px < canvas.width; px++) {
+                let mx = toMathX(px);
+                let my = evaluateFunction(mx);
+                let py = toPixelY(my);
+
+                if (!isNaN(py) && isFinite(py)) {
+                    if (trackingFirst) {
+                        ctx.moveTo(px, py);
+                        trackingFirst = false;
+                    } else {
+                        ctx.lineTo(px, py);
+                    }
+                }
+            }
+            ctx.stroke();
+
+            // 5. Calculate Exact Integral Approximation via high-density Simpon's Rule simulation
+            let exactEst = 0;
+            const simpsonIntervals = 1000; 
+            const sDx = (b - a) / simpsonIntervals;
+            
+            if (simpsonIntervals % 2 === 0 && b > a) {
+                let simSum = evaluateFunction(a) + evaluateFunction(b);
+                for(let i = 1; i < simpsonIntervals; i++) {
+                    let x = a + i * sDx;
+                    simSum += (i % 2 === 0 ? 2 : 4) * evaluateFunction(x);
+                }
+                exactEst = (sDx / 3) * simSum;
+            } else {
+                exactEst = riemannSum; // fallback base cases
+            }
+
+            // Render Output values text tracking layout
+            riemannAreaOut.textContent = riemannSum.toFixed(4);
+            exactAreaOut.textContent = exactEst.toFixed(4);
+        }
+
+        // Live interactive crosshair tracking coordinate values
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+            
+            const mx = toMathX(px);
+            const my = toMathY(py);
+
+            coordsOverlay.style.display = 'block';
+            coordsOverlay.style.left = `${e.clientX - rect.left + 15}px`;
+            coordsOverlay.style.top = `${e.clientY - rect.top + 15}px`;
+            coordsOverlay.style.pointerEvents = 'none';
+            coordsOverlay.textContent = `x: ${mx.toFixed(2)}, y: ${my.toFixed(2)}`;
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            coordsOverlay.style.display = 'none';
+        });
+
+        // Event Attachment Pipeline
+        [exprInput, boundAInput, boundBInput, intervalsInput].forEach(element => {
+            element.addEventListener('input', draw);
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Initial setup sequence load execution execution trigger
+        updateExpression();
+        resizeCanvas();
+    </script>
+</body>
+</html>
